@@ -120,7 +120,7 @@ func TestRunNoAdapters(t *testing.T) {
 }
 
 func TestParseHostnames(t *testing.T) {
-	got := ParseHostnames("web, api, Web,admin,,")
+	got := ParseHostnames("web  api\tWeb admin ")
 	want := []string{"web", "api", "admin"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("got %q, want %q", got, want)

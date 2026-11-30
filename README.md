@@ -3,7 +3,7 @@
 It shows every request to the right door. usher gives anything running locally a real hostname behind a publicly trusted HTTPS certificate.
 
 ```
-usher up canvas-lms 3000 canvas --adapter orb
+usher up -m canvas-lms -p 3000 -a orb canvas
 # -> https://canvas.sbx.example.dedyn.io
 ```
 
@@ -49,9 +49,9 @@ The docker adapter is reuse-only. Docker can't add a port binding to a running c
 
 | Command | What it does |
 | --- | --- |
-| `usher up <machine> <port> <hostname> [-a sbx\|orb\|docker]` | Routes a hostname to a port on a running machine. |
-| `usher up <ip>:<port> <hostname>` | Routes a hostname straight to an address. |
-| `usher down <hostname> [--destroy]` | Removes a hostname's route. `--destroy` also tears down the machine. |
+| `usher up -m <machine> -p <port> [-a sbx\|orb\|docker] <hostname>...` | Routes one or more hostnames to a port on a running machine. |
+| `usher up -b <ip>:<port> <hostname>...` | Routes one or more hostnames straight to an address. |
+| `usher down [<hostname>...]` | Removes one or more hostnames' routes. With no arguments, pick them from a list. |
 | `usher urls` | Lists every route and where it points. |
 | `usher daemon` | Runs the DNS server and proxy in the foreground. This is the launchd job. |
 | `usher daemon config` | Prints the Caddyfile the daemon would generate. Handy for debugging. |
