@@ -95,13 +95,13 @@ func Run(ctx context.Context, adapters []adapter.Lister, opts ...Option) (Answer
 	return ans, nil
 }
 
-// ParseHostnames splits a comma-separated list, sanitizes each piece, and drops
-// blanks and repeats. Order is kept.
+// ParseHostnames splits a space- or tab-separated list, sanitizes each piece,
+// and drops blanks and repeats. Order is kept.
 func ParseHostnames(text string) []string {
 	var out []string
 	seen := map[string]bool{}
-	for _, f := range strings.Split(text, ",") {
-		h := route.Sanitize(strings.TrimSpace(f))
+	for _, f := range strings.Fields(text) {
+		h := route.Sanitize(f)
 		if h == "" || seen[h] {
 			continue
 		}
@@ -155,7 +155,7 @@ func routeForm(machines []string, machine, port, hosts *string) *huh.Form {
 			}),
 		huh.NewInput().
 			Title("Hostnames").
-			Description("Comma-separated. Each becomes https://<hostname>.<domain>").
+			Description("Separate several with spaces. Each becomes https://<hostname>.<domain>").
 			Value(hosts).
 			Validate(func(s string) error {
 				if len(ParseHostnames(s)) == 0 {

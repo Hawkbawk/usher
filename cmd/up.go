@@ -13,15 +13,23 @@ import (
 )
 
 func newUpCmd() *cobra.Command {
-	var adapterName string
+	var (
+		adapterName string
+		machine     string
+		portText    string
+		barePath    string
+	)
 
 	cmd := &cobra.Command{
-		Use:     "up [<machine> <port> <hostnames> | <ip>:<port> <hostnames>]",
+		Use:     "up [-m <machine> -p <port> | -b <ip>:<port>] <hostname>...",
 		Aliases: []string{"add"},
 		Short:   "Route one or more hostnames to a machine",
 		Long: `Route https://<hostname>.<domain> to a port on a machine.
 
 Run it with no arguments to be prompted for everything instead.
+
+Name the target with --machine and --port, or with --bare-path for a plain
+<ip>:<port> address. Every positional argument is a hostname.
 
 The adapter decides what a machine name means and how usher reaches it:
 
@@ -29,24 +37,24 @@ The adapter decides what a machine name means and how usher reaches it:
   orb     an OrbStack VM, reached by name at <machine>.orb.local
   docker  a running container, reached through a port it already publishes
 
-Give an <ip>:<port> instead of a machine and a port and there's no adapter at
-all; the proxy points straight at that address.
+With --bare-path there's no adapter at all; the proxy points straight at that
+address.
 
 usher never creates a machine. The machine has to be running already.
 
-A machine can have as many hostnames as you like, all pointing at it at once.
-Give several at a time as a comma-separated list, e.g. web,api,admin.`,
+A machine can have as many hostnames as you like, all pointing at it at once.`,
 		Example: `  usher up
-  usher up canvas-lms 3000 canvas -a orb
-  usher up my-sandbox 3000 lti --adapter sbx
-  usher up postgres-container 5432 db -a docker
-  usher up canvas-lms 3000 web,api,admin -a orb
-  usher up 10.0.0.5:8080 legacy`,
+  usher up -m canvas-lms -p 3000 -a orb canvas
+  usher up -m my-sandbox -p 3000 lti
+  usher up -m postgres-container -p 5432 -a docker db
+  usher up -m canvas-lms -p 3000 -a orb web api admin
+  usher up -b 10.0.0.5:8080 legacy`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			if len(args) == 0 {
+			if len(args) == 0 && !cmd.Flags().Changed("machine") &&
+				!cmd.Flags().Changed("port") && !cmd.Flags().Changed("bare-path") {
 				return nil
 			}
-			return cobra.RangeArgs(2, 3)(cmd, args)
+			return cobra.MinimumNArgs(1)(cmd, args)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(args) == 0 {
@@ -57,7 +65,11 @@ Give several at a time as a comma-separated list, e.g. web,api,admin.`,
 				return addRoute(cmd.Context(), ans.Adapter.Kind(), ans.Machine, ans.Port, ans.Hostnames...)
 			}
 
-			kind, machine, port, hostnames, err := parseUpArgs(args, adapterName, cmd.Flags().Changed("adapter"))
+			kind, machine, port, err := parseTarget(machine, portText, barePath, adapterName, cmd.Flags().Changed("adapter"))
+			if err != nil {
+				return err
+			}
+			hostnames, err := parseHostnames(args)
 			if err != nil {
 				return err
 			}
@@ -68,46 +80,59 @@ Give several at a time as a comma-separated list, e.g. web,api,admin.`,
 
 	cmd.Flags().StringVarP(&adapterName, "adapter", "a", string(route.Sbx),
 		"how to reach the machine: sbx, orb, or docker")
+	cmd.Flags().StringVarP(&machine, "machine", "m", "", "the machine to route to")
+	cmd.Flags().StringVarP(&portText, "port", "p", "", "the port inside the machine")
+	cmd.Flags().StringVarP(&barePath, "bare-path", "b", "", "a bare <ip>:<port> to route to instead of a machine")
 	return cmd
 }
 
-// parseUpArgs splits the two accepted forms apart. Two args is the static
-// ip:port form; three is a machine plus a port. The last arg is a
-// comma-separated list of hostnames.
-func parseUpArgs(args []string, adapterName string, adapterSet bool) (kind route.Adapter, machine string, port int, hostnames []string, err error) {
-	if len(args) == 2 {
-		ip, p, ok := adapter.ParseStatic(args[0])
-		if !ok {
-			return "", "", 0, nil, fmt.Errorf("%q is not an <ip>:<port> address; "+
-				"to route to a machine give it as `usher up <machine> <port> <hostname>`", args[0])
+// parseTarget turns the target flags into an adapter, a machine, and a port.
+// Either --machine and --port are given, or --bare-path is, never both.
+func parseTarget(machine, portText, barePath, adapterName string, adapterSet bool) (kind route.Adapter, m string, port int, err error) {
+	if barePath != "" {
+		if machine != "" || portText != "" {
+			return "", "", 0, fmt.Errorf("--bare-path can't be combined with --machine or --port")
 		}
 		if adapterSet {
-			return "", "", 0, nil, fmt.Errorf("--adapter does not apply to an <ip>:<port> route")
+			return "", "", 0, fmt.Errorf("--adapter does not apply to a --bare-path route")
 		}
-		hostnames, err = parseHostnames(args[1])
-		return route.Static, ip, p, hostnames, err
+		ip, p, ok := adapter.ParseStatic(barePath)
+		if !ok {
+			return "", "", 0, fmt.Errorf("%q is not an <ip>:<port> address", barePath)
+		}
+		return route.Static, ip, p, nil
 	}
 
+	if machine == "" || portText == "" {
+		return "", "", 0, fmt.Errorf("give --machine and --port, or --bare-path")
+	}
 	kind, err = route.ParseAdapter(adapterName)
 	if err != nil {
-		return "", "", 0, nil, err
+		return "", "", 0, err
 	}
-	port, err = route.ParsePort(args[1])
+	port, err = route.ParsePort(portText)
 	if err != nil {
-		return "", "", 0, nil, err
+		return "", "", 0, err
 	}
-	hostnames, err = parseHostnames(args[2])
-	return kind, args[0], port, hostnames, err
+	return kind, machine, port, nil
 }
 
-// parseHostnames reads a comma-separated list of hostnames, erroring if none
-// of it reduces to a usable label.
-func parseHostnames(s string) ([]string, error) {
-	hosts := prompt.ParseHostnames(s)
-	if len(hosts) == 0 {
-		return nil, fmt.Errorf("%q does not reduce to a usable hostname", s)
+// parseHostnames sanitizes each argument into a DNS label, dropping repeats.
+// It errors if any argument doesn't reduce to a usable label.
+func parseHostnames(args []string) ([]string, error) {
+	var out []string
+	seen := map[string]bool{}
+	for _, a := range args {
+		h, err := sanitizeHostname(a)
+		if err != nil {
+			return nil, err
+		}
+		if !seen[h] {
+			seen[h] = true
+			out = append(out, h)
+		}
 	}
-	return hosts, nil
+	return out, nil
 }
 
 // sanitizeHostname collapses user input into the single DNS label the wildcard
