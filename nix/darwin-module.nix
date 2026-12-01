@@ -20,9 +20,9 @@ self:
 #     entirely local; no public A record ever points at a private address.
 #   * Caddy, compiled into the usher binary, binds 443 on the alias and routes by
 #     Host header to whatever upstream the CLI recorded for that hostname.
-#   * A single wildcard cert from Let's Encrypt via DNS-01 against deSEC. deSEC
-#     is only the proof channel: Caddy writes a TXT record to prove it controls
-#     the zone, then deletes it. Because the cert is publicly trusted, there is
+#   * A single wildcard cert from Let's Encrypt via DNS-01 against deSEC or
+#     DuckDNS (see `provider`). The DNS host is only the proof channel: Caddy
+#     writes a TXT record to prove it controls the zone, then deletes it. Because the cert is publicly trusted, there is
 #     no CA to install anywhere, which is the whole reason we aren't using a
 #     private CA or OrbStack's.
 #
@@ -41,6 +41,7 @@ let
     builtins.toJSON {
       inherit (cfg)
         domain
+        provider
         listenAddress
         dnsPort
         stateDir
@@ -69,8 +70,20 @@ in
       description = ''
         Domain that routed hostnames live directly under, so a route named
         `canvas-foo` is reachable at `canvas-foo.<domain>`. Must be a zone you
-        control in deSEC, since Caddy needs to write TXT records under it to
+        control at `provider`, since Caddy needs to write TXT records under it to
         get a wildcard cert.
+      '';
+    };
+
+    provider = lib.mkOption {
+      type = lib.types.enum [
+        "desec"
+        "duckdns"
+      ];
+      default = "desec";
+      description = ''
+        DNS provider that hosts `domain`, used for the DNS-01 challenge that
+        issues the wildcard cert.
       '';
     };
 
@@ -124,10 +137,10 @@ in
 
     tokenFile = lib.mkOption {
       type = lib.types.str;
-      default = "/run/secrets/desec_token";
+      default = "/run/secrets/${cfg.provider}_token";
       description = ''
-        File containing the deSEC API token, read by root at daemon start.
-        Defaults to where sops-nix puts it.
+        File containing the API token for `provider`, read by root at daemon start.
+        Defaults to where sops-nix puts it, named after `provider`.
       '';
     };
 
@@ -149,7 +162,15 @@ in
         message = ''
           services.usher.domain is unset or still the placeholder value.
           Register a free subdomain at https://desec.io (the free tier gives you
-          <name>.dedyn.io with full API access), then set it.
+          <name>.dedyn.io with full API access) or at https://www.duckdns.org
+          (<name>.duckdns.org), set `provider` to match, then set the domain.
+        '';
+      }
+      {
+        assertion = cfg.provider != "duckdns" || lib.hasSuffix ".duckdns.org" cfg.domain;
+        message = ''
+          services.usher.domain must end in .duckdns.org when provider is
+          "duckdns", e.g. "myname.duckdns.org".
         '';
       }
       {

@@ -57,11 +57,11 @@ func Run(cfg *config.Config) error {
 	log.Printf("usher: route store loaded (%d route(s))", len(store.List()))
 	d := &Daemon{cfg: cfg, store: store}
 
-	log.Printf("usher: loading deSEC token from %s", cfg.TokenFile)
+	log.Printf("usher: loading %s token from %s", cfg.Provider, cfg.TokenFile)
 	if err := proxy.LoadToken(cfg); err != nil {
 		return fmt.Errorf("loading token: %w", err)
 	}
-	log.Print("usher: deSEC token loaded")
+	log.Printf("usher: %s token loaded", cfg.Provider)
 
 	// Both the DNS server and Caddy bind this address, so it has to exist
 	// before either starts.

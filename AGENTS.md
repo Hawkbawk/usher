@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What usher is
 
-usher gives anything running locally a real hostname behind a publicly trusted HTTPS certificate (`https://<hostname>.<domain>`). It runs a DNS server and a Caddy proxy, with a wildcard cert issued via Let's Encrypt DNS-01 against deSEC. An *adapter* decides how to reach a given target: a Docker Sandbox microVM, an OrbStack VM, a running container, or a bare `ip:port`.
+usher gives anything running locally a real hostname behind a publicly trusted HTTPS certificate (`https://<hostname>.<domain>`). It runs a DNS server and a Caddy proxy, with a wildcard cert issued via Let's Encrypt DNS-01 against deSEC or DuckDNS (the `provider` config field). An *adapter* decides how to reach a given target: a Docker Sandbox microVM, an OrbStack VM, a running container, or a bare `ip:port`.
 
 usher never creates or manages the machines themselves — it only adds names on top of ones that are already running.
 
@@ -38,7 +38,7 @@ Key packages:
 - `internal/config` — loads `/etc/usher/config.json` (written by the nix-darwin module) or `$USHER_CONFIG`. Both CLI and daemon read the same file so they agree on domain, listen address, state dir, and port range. Nothing here is meant to be user-tunable at runtime.
 - `internal/route` — the route table. A `Route` is `Host` -> `Upstream`, plus the `Adapter`/`Machine`/`MachinePort` that produced it and an optional `HostPort`. `Sanitize` collapses arbitrary input into a single DNS label, since the wildcard cert only covers `*.<domain>`, not deeper — it applies to hostnames only, never to machine names. `Store` persists to `routes.json` with write-then-rename. `Upsert` has three branches: caller-supplied upstream (orb, static), caller-supplied host port (docker), or allocate one (sbx). Allocation derives a port from the hostname via FNV hash + probing, so a route's port survives a machine restart; routes sharing an `(adapter, machine, machinePort)` triple share one host port.
 - `internal/adapter` — one file per adapter behind a four-verb interface (`Attach`, `Publish`, `Detach`, `Destroy`). `Attach` validates the machine and describes the route; `Publish` runs afterward, and only `sbx` needs it, because only the daemon can decide which host port to publish on.
-- `internal/proxy` — renders a Caddyfile from the route table and applies it to the embedded Caddy instance. Caddy is compiled in (imports `caddy/v2` + `github.com/caddy-dns/desec`), so this binary *is* the custom xcaddy build — there's no separate Caddy install to keep in sync.
+- `internal/proxy` — renders a Caddyfile from the route table and applies it to the embedded Caddy instance. Caddy is compiled in (imports `caddy/v2` + the `github.com/caddy-dns/desec` and `github.com/caddy-dns/duckdns` DNS providers), so this binary *is* the custom xcaddy build — there's no separate Caddy install to keep in sync.
 - `internal/dnsd` — a minimal (~80 line) DNS server built on `github.com/miekg/dns`. Answers A records for `*.<domain>` with the loopback alias and REFUSEs everything else; never reads `/etc/resolv.conf` or `/etc/hosts`.
 - `internal/netalias` — manages the loopback alias (`192.168.255.253` by default) that both the DNS server and Caddy bind to. It doesn't survive reboot, so the daemon re-adds it on every start.
 - `internal/api` + `internal/api/usherv1` — the gRPC client/server wiring between CLI and daemon. `usherv1` holds generated protobuf/gRPC stubs from `proto/usher/v1/usher.proto`; `api` wraps them so callers work in `route.Route` rather than the wire type, keeping the on-disk JSON format independent of the wire format. `adapterMap` there is the single table mapping the wire enum to the stored string.
@@ -64,4 +64,4 @@ usher binds Caddy to a specific loopback alias (`192.168.255.253`) rather than t
 
 ### Testing notes
 
-The test in `internal/proxy` renders a real Caddyfile with one route per adapter kind and runs it through Caddy's config adapter, so a dropped plugin import (e.g. the deSEC DNS provider) fails at build/test time rather than at the next cert renewal. The nix package has `doCheck` on for the same reason.
+The test in `internal/proxy` renders a real Caddyfile with one route per adapter kind and runs it through Caddy's config adapter, so a dropped plugin import (e.g. a DNS provider) fails at build/test time rather than at the next cert renewal. The nix package has `doCheck` on for the same reason.

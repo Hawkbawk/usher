@@ -19,14 +19,24 @@ import (
 // DefaultPath is where the darwin module drops the generated config.
 const DefaultPath = "/etc/usher/config.json"
 
+// Supported DNS providers for the DNS-01 challenge.
+const (
+	ProviderDeSEC   = "desec"
+	ProviderDuckDNS = "duckdns"
+)
+
 // Config holds the host-wide usher settings. It should never be constructed
 // directly; use Load() instead.
 type Config struct {
 	// Domain that sandbox hostnames live directly under, so a sandbox
 	// labelled `canvas-foo` is reachable at `canvas-foo.<domain>`. Must be a
-	// zone you control in deSEC, since Caddy writes TXT records under it to
-	// get the wildcard cert.
+	// zone you control at the configured Provider, since Caddy writes TXT
+	// records under it to get the wildcard cert.
 	Domain string `json:"domain"`
+
+	// Provider is the DNS host used for the DNS-01 challenge: "desec" (the
+	// default) or "duckdns".
+	Provider string `json:"provider"`
 
 	// ListenAddress is the loopback alias that `<label>.<domain>` resolves to
 	// and that Caddy binds 443 on.
@@ -47,6 +57,9 @@ type Config struct {
 }
 
 func (c *Config) applyDefaults() {
+	if c.Provider == "" {
+		c.Provider = ProviderDeSEC
+	}
 	if c.ListenAddress == nil {
 		c.ListenAddress = net.IPv4(192, 168, 255, 253)
 	}
@@ -67,6 +80,11 @@ func (c *Config) applyDefaults() {
 func (c *Config) validate() error {
 	if c.Domain == "" {
 		return errors.New("domain is empty")
+	}
+	switch c.Provider {
+	case ProviderDeSEC, ProviderDuckDNS:
+	default:
+		return fmt.Errorf("unknown provider %q (want %q or %q)", c.Provider, ProviderDeSEC, ProviderDuckDNS)
 	}
 	if c.PortMin >= c.PortMax {
 		return fmt.Errorf("portMin %d must be below portMax %d", c.PortMin, c.PortMax)
