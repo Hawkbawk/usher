@@ -1,8 +1,4 @@
 // Package proxy runs Caddy in-process.
-//
-// This binary *is* the xcaddy output: importing the desec DNS provider below
-// is exactly what an xcaddy build would generate, so there is no separate
-// custom Caddy binary to build, install, or keep in sync.
 package proxy
 
 import (
@@ -15,37 +11,34 @@ import (
 	"github.com/caddyserver/caddy/v2"
 	"github.com/caddyserver/caddy/v2/caddyconfig"
 
-	// The Caddyfile config adapter.
-	_ "github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
-	// Every standard Caddy module: the HTTP app, reverse_proxy, TLS, and the
-	// Caddyfile directives for all of them.
-	_ "github.com/caddyserver/caddy/v2/modules/standard"
-	// The deSEC DNS-01 solver, so `dns desec` resolves to a real module.
 	_ "github.com/caddy-dns/desec"
+	_ "github.com/caddy-dns/duckdns"
+	_ "github.com/caddyserver/caddy/v2/caddyconfig/caddyfile"
+	_ "github.com/caddyserver/caddy/v2/modules/standard"
 
 	"github.com/hawkbawk/usher/internal/config"
 	"github.com/hawkbawk/usher/internal/route"
 )
 
-// LoadToken puts the deSEC API token in the environment, where the Caddyfile's
-// {env.DESEC_TOKEN} placeholder picks it up at provision time. launchd can't
+// LoadToken puts the DNS provider's API token in the environment, where the
+// Caddyfile's {env.DESEC_TOKEN} or {env.DUCKDNS_TOKEN} placeholder picks it up at provision time. launchd can't
 // read a secret out of a file into a daemon's environment, so we do it here.
 func LoadToken(cfg *config.Config) error {
 	data, err := os.ReadFile(cfg.TokenFile)
 	if err != nil {
 		if errors.Is(err, fs.ErrPermission) {
-			return fmt.Errorf("unable to read deSEC at %s due to missing permissions", cfg.TokenFile)
+			return fmt.Errorf("unable to read %s token at %s due to missing permissions", cfg.Provider, cfg.TokenFile)
 		} else if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("deSEC token file %s does not exist", cfg.TokenFile)
+			return fmt.Errorf("%s token file %s does not exist", cfg.Provider, cfg.TokenFile)
 		} else {
-			return fmt.Errorf("reading deSEC token at %s: %w", cfg.TokenFile, err)
+			return fmt.Errorf("reading %s token at %s: %w", cfg.Provider, cfg.TokenFile, err)
 		}
 	}
 	token := strings.TrimSpace(string(data))
 	if token == "" {
-		return fmt.Errorf("deSEC token at %s is empty", cfg.TokenFile)
+		return fmt.Errorf("%s token at %s is empty", cfg.Provider, cfg.TokenFile)
 	}
-	return os.Setenv("DESEC_TOKEN", token)
+	return os.Setenv(tokenEnv(cfg.Provider), token)
 }
 
 // Apply adapts the rendered Caddyfile and hands it to the running Caddy
@@ -73,5 +66,5 @@ func Apply(cfg *config.Config, routes []route.Route) error {
 	return nil
 }
 
-// Stop shuts Caddy down cleanly so it flushes storage on the way out.
+// Stop shuts Caddy down
 func Stop() error { return caddy.Stop() }

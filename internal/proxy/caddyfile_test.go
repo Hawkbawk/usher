@@ -71,6 +71,32 @@ func TestCaddyfileAdapts(t *testing.T) {
 	}
 }
 
+// Every supported provider has to render a Caddyfile that adapts, which only
+// happens if its module is compiled in.
+func TestCaddyfileAdaptsPerProvider(t *testing.T) {
+	adapter := caddyconfig.GetAdapter("caddyfile")
+	for provider, token := range map[string]string{
+		config.ProviderDeSEC:   "DESEC_TOKEN",
+		config.ProviderDuckDNS: "DUCKDNS_TOKEN",
+	} {
+		t.Run(provider, func(t *testing.T) {
+			cfg := testConfig()
+			cfg.Provider = provider
+			src := Caddyfile(cfg, nil)
+			if !strings.Contains(src, "dns "+provider) || !strings.Contains(src, "{env."+token+"}") {
+				t.Errorf("caddyfile does not use %s with %s:\n%s", provider, token, src)
+			}
+			cfgJSON, _, err := adapter.Adapt([]byte(src), map[string]any{"filename": "usher.caddyfile"})
+			if err != nil {
+				t.Fatalf("adapting caddyfile: %v\n\n%s", err, src)
+			}
+			if !strings.Contains(string(cfgJSON), `"name":"`+provider+`"`) {
+				t.Errorf("adapted config does not name provider %s", provider)
+			}
+		})
+	}
+}
+
 // An empty route table still has to produce a loadable config: that is the
 // state the daemon boots into on a fresh machine.
 func TestCaddyfileAdaptsWithNoRoutes(t *testing.T) {

@@ -22,7 +22,7 @@ func Execute() {
 
 A sandbox, an OrbStack VM, a container, or a bare ip:port becomes reachable at
 https://<hostname>.<domain>, behind a publicly trusted wildcard cert from
-Let's Encrypt via a DNS-01 challenge against deSEC. Because the cert is
+Let's Encrypt via a DNS-01 challenge against deSEC or DuckDNS. Because the cert is
 publicly trusted, there is no CA to install anywhere, so calls between your
 machines verify without disabling TLS checks.
 

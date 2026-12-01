@@ -54,6 +54,7 @@ func newDaemonInstallCmd() *cobra.Command {
 	var (
 		domain        string
 		tokenFile     string
+		provider      string
 		acmeEmail     string
 		listenAddress net.IP
 		dnsPort       int
@@ -84,7 +85,7 @@ If you installed usher via nix, use the nix-darwin and home-manager modules inst
 			}
 
 			if domain == "" || strings.Contains(domain, "CHANGEME") {
-				return fmt.Errorf("--domain is required and must be a zone you control in deSEC")
+				return fmt.Errorf("--domain is required and must be a zone you control at your DNS provider")
 			}
 			if tokenFile == "" {
 				return fmt.Errorf("--token-file is required")
@@ -95,6 +96,7 @@ If you installed usher via nix, use the nix-darwin and home-manager modules inst
 
 			cfg := &config.Config{
 				Domain:        domain,
+				Provider:      provider,
 				ListenAddress: listenAddress,
 				DNSPort:       dnsPort,
 				StateDir:      stateDir,
@@ -135,7 +137,8 @@ If you installed usher via nix, use the nix-darwin and home-manager modules inst
 	}
 
 	cmd.Flags().StringVar(&domain, "domain", "", "domain sandbox hostnames live under, e.g. username.dedyn.io (required)")
-	cmd.Flags().StringVar(&tokenFile, "token-file", "", "file containing the deSEC API token (required)")
+	cmd.Flags().StringVar(&tokenFile, "token-file", "", "file containing the DNS provider API token (required)")
+	cmd.Flags().StringVar(&provider, "provider", config.ProviderDeSEC, "DNS provider for the DNS-01 challenge: desec or duckdns")
 	cmd.Flags().StringVar(&acmeEmail, "acme-email", "", "optional ACME account email for certificate expiry notices")
 	cmd.Flags().IPVar(&listenAddress, "listen-address", net.IPv4(192, 168, 255, 253), "loopback alias that <label>.<domain> resolves to")
 	cmd.Flags().IntVar(&dnsPort, "dns-port", 19353, "port the usher DNS server listens on")

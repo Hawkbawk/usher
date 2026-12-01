@@ -20,7 +20,7 @@ func newDaemonCmd() *cobra.Command {
 		Long: `Run the usher daemon in the foreground.
 
 This is what the launchd job starts. It needs root: it adds the loopback
-alias, binds 443, and reads the deSEC token.`,
+alias, binds 443, and reads the DNS provider token.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			log.Printf("usher: daemon starting (pid %d), reading config from %s", os.Getpid(), config.Path())

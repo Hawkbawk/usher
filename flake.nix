@@ -23,7 +23,7 @@
 
           src = lib.cleanSource ./.;
 
-          vendorHash = "sha256-A6Bo0zFcG6bIYvaA8f2reP/QcIbzFSgWIFkHeWJXsa4=";
+          vendorHash = "sha256-0YWFt03qVaJPYY2LSprZpVeQt/YfcpKsV5xmDBRFz6c=";
 
           ldflags = [
             "-s"
@@ -31,8 +31,6 @@
             "-X=github.com/hawkbawk/usher/cmd.version=${finalAttrs.version}"
           ];
 
-          # The Caddyfile adapter test is what proves the deSEC plugin is still wired
-          # up, so it is worth paying for on every build.
           doCheck = true;
 
           # Deliberately not wrapped with a PATH: usher shells out to `sbx` and
@@ -46,7 +44,7 @@
               locally a real hostname
               behind a publicly trusted wildcard certificate: a Docker Sandbox, an
               OrbStack VM, a container, or a bare ip:port. It embeds Caddy with the
-              deSEC DNS-01 provider and a minimal authoritative DNS server, so there
+              deSEC and DuckDNS DNS-01 providers and a minimal authoritative DNS server, so there
               is no separate Caddy build and no dnsmasq to install.
             '';
             homepage = "https://github.com/hawkbawk/usher";
